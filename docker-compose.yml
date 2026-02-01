@@ -1,0 +1,80 @@
+services:
+  # Servicio del NameNode de HDFS
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: namenode
+    hostname: namenode
+    ports:
+      - "9870:9870" # Interfaz web de HDFS
+      - "9000:9000" # Puerto de acceso a HDFS
+    environment:
+      - CLUSTER_NAME=mycluster
+    networks:
+      - bigdata-network
+
+  # Servicio del DataNode de HDFS
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: datanode
+    depends_on:
+      - namenode
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    networks:
+      - bigdata-network
+
+  # Servicio del Master de Spark
+  spark-master:
+    image: bde2020/spark-master:3.1.2-hadoop3.2
+    container_name: spark-master
+    hostname: spark-master
+    ports:
+      - "8080:8080" # Interfaz web de Spark Master
+      - "7077:7077" # Puerto de comunicación de Spark
+    environment:
+      - INIT_DAEMON_STEP=setup_spark
+    networks:
+      - bigdata-network
+
+  # Servicio del Worker de Spark
+  spark-worker:
+    image: bde2020/spark-worker:3.1.2-hadoop3.2
+    container_name: spark-worker
+    depends_on:
+      - spark-master
+    environment:
+      - "SPARK_MASTER=spark://spark-master:7077"
+    networks:
+      - bigdata-network
+
+  # Servicio de Apache NiFi para la ingesta
+  nifi:
+    image: apache/nifi:1.23.2
+    container_name: nifi
+    ports:
+      - "8081:8081" # Interfaz web de NiFi
+    environment:
+      - NIFI_WEB_HTTP_HOST=0.0.0.0
+      - NIFI_WEB_HTTP_PORT=8081
+    volumes:
+      - ./nifi_datos:/opt/nifi/data_datos
+      - ./hadoop_conf:/opt/nifi/hadoop_conf
+    networks:
+      - bigdata-network
+
+  # Servicio de Jupyter Notebook con PySpark para análisis
+  jupyter-spark:
+    image: jupyter/pyspark-notebook:latest
+    container_name: jupyter-spark
+    ports:
+      - "8888:8888" # Interfaz web de Jupyter
+      - "4040:4040" # Interfaz web de Spark Jobs (cuando se ejecutan desde Jupyter)
+    volumes:
+      - ./notebooks:/home/jovyan/work # Montamos una carpeta para guardar tus notebooks
+    networks:
+      - bigdata-network
+
+# Definimos la red personalizada
+networks:
+  bigdata-network:
+    driver: bridge
